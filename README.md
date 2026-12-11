@@ -34,27 +34,39 @@ alongside them, so everything can be compared on the same page.
 * **Honest Buttons** (`src/content/honest-buttons/`). Hover or focus a
   sign-in, sign-up, continue, connect, subscribe, add-to-cart or
   accept-cookies button, and the button's own label is rewritten in red
-  with what clicking it really does: "Continue" becomes *"Send your name,
-  e-mail and password while Google watches"*. The button keeps its own look
+  using the detected companies: "Continue" becomes *"Continue — Google is
+  awaiting your data"*. The button keeps its own look
   (green on Nimbus Market); only the text turns red. Next to it pops up a
-  small shipping label from **"DPS – Data Parcel Service"**: from you, to the
-  trackers on the page, with what the form holds inside, and a red rubber
-  stamp that matches the button ("HANDLE WITH GREED", "IDENTITY CONFIRMED",
-  …). Move away and the original label comes back; the button still does what
-  it did before. On a page with no detected trackers, nothing changes.
+  shipping label from **"DPS – Data Parcel Service"**. Yellow DPS vans load
+  a parcel and travel along dotted routes toward up to three detected companies.
+  The slogan is **"You share. We care.*"**, with **"*about your data."** below.
+  The card lists field kinds and detected trackers, with a red rubber
+  stamp that matches the button ("HANDLE WITH CURIOSITY", "IDENTITY CONFIRMED",
+  …). A separate delivery-style notification stays at the top for **eight
+  seconds**, with a parcel picture, green check, animated progress indicator,
+  **"Your package is on the way!"**, the detected companies **"awaiting your
+  data"**, and **"Thanks for keeping us informed."** Moving away restores the
+  original button label; the notification finishes its eight-second display.
+  The button still works normally. With no detected trackers, nothing appears.
+  Reduced-motion settings show static artwork instead of the delivery animations.
 
 **Turn them on:** open the Tracker Eye panel (toolbar icon) and tick
 **Cave of the Data** and/or **Honest buttons**. Try them on Nimbus Market
 (`npm run study`, then http://localhost:8137/signup.html).
 
+The [assignment report](report.md) includes the five ideas and sketches,
+implementation details, and the [screenshots and recorded demonstrations](report.md#task-4-demonstration).
+
 **Honesty and privacy.** Companies, domains and request counts are real
 detections; neither feature uses the mock intensity. We cannot see which
-company received which field, so the cave says "was watching" and the
-buttons say "while … watch(es)". The short phrases on the cave's buyer chips
+company received which field. The parcel delivery, vans, "awaiting your data"
+wording, green check and progress indicator are illustrative humour, not a
+confirmation of actual transmission or delivery. Both the card and notification
+identify the delivery as an illustration. The short phrases on the cave's buyer chips
 are general descriptions per tracker category (`src/content/cave/uses.ts`),
-not observations; the stamps on the parcel label are jokes. The report says so. Neither feature reads, stores or sends what you type: they only
-use field labels, kinds and character counts, which the extension already
-collected.
+not observations; the stamps on the parcel label are jokes. The features use
+field labels, kinds and character counts. Local helpers access input values to
+derive lengths, but the new features do not retain or transmit the typed values.
 
 **Files added**
 
@@ -65,6 +77,7 @@ collected.
 | `src/content/cave/uses.ts` | Short phrase per kind of tracker, for the buyer chips |
 | `src/content/cave/styles.ts` | Cave styles (Shadow DOM) |
 | `src/content/honest-buttons/honest-buttons.ts` | Hover/focus handling, relabelling the button and putting it back, the shipping label |
+| `src/content/honest-buttons/delivery-art.ts` | Local SVG artwork for the yellow DPS van and notification parcel |
 | `src/content/honest-buttons/intents.ts` | Recognises what a button is for from its text |
 | `src/content/honest-buttons/parcel.ts` | The jokes on the shipping label (stamps, contents) |
 | `src/content/honest-buttons/styles.ts` | Style of the relabelled button, and the window styles (Shadow DOM) |

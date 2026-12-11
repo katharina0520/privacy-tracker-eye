@@ -12,8 +12,9 @@
 //
 // HONESTY: the companies come from the trackers Tracker Eye really detected on
 // this page. We cannot see whether a company receives this particular click,
-// so the labels say "while … watch" / "let … track you", and the window says
-// what is detected. With no trackers detected, no button is relabelled.
+// so the card and notification identify their delivery as an illustration.
+// The vans and progress are a metaphor, not proof of receipt. With no trackers
+// detected, no button is relabelled.
 //
 // PRIVACY: we read the button's own text (site text) and, for a form, only
 // *which kinds* of fields hold something (via charCount — a length, never the
@@ -26,6 +27,7 @@ import { charCount, describeField, isDisclosureField } from "../fields";
 import { shirtFor } from "../miners/shirts";
 import { CANDIDATES, buttonText, formOf, intentOf, type Intent } from "./intents";
 import { CONTENTS, STAMP } from "./parcel";
+import { deliveryVan, parcelPicture } from "./delivery-art";
 import { HONEST_CSS, PAGE_CSS } from "./styles";
 
 const ROOT_ID = "tracker-eye-honest-buttons";
@@ -70,12 +72,15 @@ export class HonestButtons {
 
   private root: HTMLElement | null = null;
   private panel: HTMLElement | null = null;
+  private toast: HTMLElement | null = null;
   private target: HTMLElement | null = null;
   private original: Original | null = null;
   /** Our label inside the relabelled button. */
   private label: HTMLSpanElement | null = null;
   private raf = 0;
   private restoreTimer = 0;
+  private toastTimer = 0;
+  private panelKey = "";
 
   /** Attach the listeners once (capturing, so the page cannot stop them). */
   install(): void {
@@ -92,8 +97,10 @@ export class HonestButtons {
     this.total = Math.max(result.counts.organizations, result.topOrganizations.length);
     if (!enabled) {
       this.hide();
+      window.clearTimeout(this.toastTimer);
       this.root?.remove();
       this.root = null;
+      this.toast = null;
       return;
     }
     if (this.target) this.show(this.target); // keep the label current
@@ -146,13 +153,19 @@ export class HonestButtons {
       return;
     }
     window.clearTimeout(this.restoreTimer);
-    if (this.target !== el) this.hide();
+    const newTarget = this.target !== el;
+    if (newTarget) this.hide();
     this.target = el;
     this.mount();
+    if (newTarget) this.notifyPackage();
     const original = text;
     const kinds = intent === "submit" || intent === "signup" || intent === "login" ? filledKinds(el) : [];
-    this.relabel(el, headline(intent, original, this.watchers, this.total, kinds));
-    this.fillPanel(intent, kinds);
+    this.relabel(el, headline(intent, original, this.watchers, this.total));
+    const panelKey = JSON.stringify([intent, kinds, this.watchers, this.total]);
+    if (this.panelKey !== panelKey) {
+      this.fillPanel(intent, kinds);
+      this.panelKey = panelKey;
+    }
     this.panel?.classList.add("on");
     this.place();
     if (!this.raf) this.raf = requestAnimationFrame(this.follow);
@@ -162,9 +175,23 @@ export class HonestButtons {
     window.clearTimeout(this.restoreTimer);
     this.restore();
     this.target = null;
+    this.panelKey = "";
     this.panel?.classList.remove("on");
     if (this.raf) cancelAnimationFrame(this.raf);
     this.raf = 0;
+  }
+
+  /** A brief, separate notification when a newly hovered button is recognised. */
+  private notifyPackage(): void {
+    const toast = this.toast;
+    if (!toast) return;
+    const hint = toast.querySelector(".toast-recipients");
+    if (hint) hint.textContent = `${awaitingPhrase(this.watchers, this.total)}.`;
+    window.clearTimeout(this.toastTimer);
+    toast.classList.remove("on");
+    void toast.offsetWidth; // restart the entrance animation for the next button
+    toast.classList.add("on");
+    this.toastTimer = window.setTimeout(() => toast.classList.remove("on"), 8000);
   }
 
   /** Keep the window next to the button while the page scrolls or moves. */
@@ -187,9 +214,22 @@ export class HonestButtons {
 
     const pw = panel.offsetWidth || 300;
     const ph = panel.offsetHeight || 160;
-    const left = Math.min(Math.max(8, r.left + r.width / 2 - pw / 2), vw - pw - 8);
+    let left = Math.min(Math.max(8, r.left + r.width / 2 - pw / 2), vw - pw - 8);
     const below = r.bottom + 12;
-    const top = below + ph < vh - 8 ? below : Math.max(8, r.top - ph - 12);
+    let top = below + ph < vh - 8 ? below : Math.max(8, r.top - ph - 12);
+    // The van routes make a taller card: use the space beside the form when possible.
+    const rightRoom = r.right + 12 + pw <= vw - 8;
+    const leftRoom = r.left - 12 - pw >= 8;
+    if (rightRoom || leftRoom) {
+      left = rightRoom ? r.right + 12 : r.left - pw - 12;
+      top = Math.max(8, Math.min(r.top + r.height / 2 - ph / 2, vh - ph - 8));
+      const notice = this.toast?.getBoundingClientRect();
+      if (notice && this.toast?.classList.contains("on") &&
+          left < notice.right + 12 && left + pw > notice.left - 12 && top < notice.bottom + 12 &&
+          notice.bottom + 12 + ph <= vh - 8) {
+        top = notice.bottom + 12;
+      }
+    }
     panel.style.left = `${left}px`;
     panel.style.top = `${top}px`;
   }
@@ -253,6 +293,58 @@ export class HonestButtons {
     head.append(logo, service);
     p.appendChild(head);
 
+    const delivery = document.createElement("div");
+    delivery.className = "delivery";
+    const dispatchHead = document.createElement("div");
+    dispatchHead.className = "dispatch-head";
+    const dispatchTitle = document.createElement("strong");
+    dispatchTitle.textContent = "DPS // PARCEL ROUTES";
+    const dispatchCount = document.createElement("span");
+    dispatchCount.textContent = `${Math.min(this.total, 3)} STOPS`;
+    dispatchHead.append(dispatchTitle, dispatchCount);
+    delivery.appendChild(dispatchHead);
+    const destinations = this.watchers.slice(0, 3);
+    if (destinations.length === 0) destinations.push("Detected trackers");
+    destinations.forEach((name, index) => {
+      const route = document.createElement("div");
+      route.className = "delivery-route";
+      const origin = document.createElement("span");
+      origin.className = "delivery-origin";
+      origin.textContent = String(index + 1).padStart(2, "0");
+      const track = document.createElement("span");
+      track.className = "delivery-track";
+      track.style.setProperty("--delay", `${index * 0.45}s`);
+      const parcel = document.createElement("span");
+      parcel.className = "delivery-parcel";
+      parcel.setAttribute("aria-hidden", "true");
+      const van = document.createElement("span");
+      van.className = "delivery-van";
+      van.appendChild(deliveryVan());
+      track.append(parcel, van);
+      const destination = document.createElement("span");
+      destination.className = "delivery-destination";
+      destination.textContent = name;
+      destination.title = name;
+      const shirt = shirtFor(name);
+      destination.style.background = shirt.body;
+      destination.style.color = readableOn(shirt.body);
+      route.append(origin, track, destination);
+      delivery.appendChild(route);
+    });
+    const slogan = document.createElement("div");
+    slogan.className = "delivery-slogan";
+    const promise = document.createElement("strong");
+    promise.textContent = "You share. We care.*";
+    const punchline = document.createElement("small");
+    punchline.textContent = "*about your data.";
+    slogan.append(promise, punchline);
+    delivery.appendChild(slogan);
+    const note = document.createElement("small");
+    note.className = "delivery-note";
+    note.textContent = "Illustration: these trackers were detected on this page; delivery of this form is not confirmed.";
+    delivery.appendChild(note);
+    p.appendChild(delivery);
+
     const rows = document.createElement("dl");
     const row = (label: string, value: string | Node, cls = ""): void => {
       const dt = document.createElement("dt");
@@ -282,7 +374,7 @@ export class HonestButtons {
       more.textContent = `+ ${rest} more`;
       to.appendChild(more);
     }
-    row("To", to);
+    row("Seen", to);
     row("Inside", kinds.length > 0 ? `your ${list(kinds.map((k) => KIND_WORD[k]))}` : CONTENTS[intent], "strong");
     p.appendChild(rows);
 
@@ -325,7 +417,7 @@ export class HonestButtons {
       top: "0",
       width: "0",
       height: "0",
-      zIndex: "2147483644",
+      zIndex: "2147483647",
       pointerEvents: "none",
     });
     const shadow = root.attachShadow({ mode: "open" });
@@ -334,10 +426,55 @@ export class HonestButtons {
     const panel = document.createElement("div");
     panel.className = "panel";
     panel.setAttribute("role", "status");
-    shadow.append(style, panel);
+    const toast = document.createElement("div");
+    toast.className = "toast";
+    toast.setAttribute("role", "status");
+    const toastHead = document.createElement("div");
+    toastHead.className = "toast-head";
+    const brand = document.createElement("span");
+    brand.textContent = "DPS DELIVERY";
+    const check = document.createElement("span");
+    check.className = "toast-check";
+    check.textContent = "✓ On its way";
+    toastHead.append(brand, check);
+    const toastBody = document.createElement("div");
+    toastBody.className = "toast-body";
+    const picture = document.createElement("div");
+    picture.className = "toast-picture";
+    picture.appendChild(parcelPicture());
+    const toastCopy = document.createElement("div");
+    toastCopy.className = "toast-copy";
+    const toastTitle = document.createElement("strong");
+    toastTitle.textContent = "Your package is on the way!";
+    const toastHint = document.createElement("small");
+    toastHint.className = "toast-recipients";
+    toastCopy.append(toastTitle, toastHint);
+    toastBody.append(picture, toastCopy);
+    const progress = document.createElement("div");
+    progress.className = "toast-progress";
+    progress.setAttribute("aria-hidden", "true");
+    const progressBar = document.createElement("span");
+    progressBar.className = "toast-progress-fill";
+    progress.appendChild(progressBar);
+    const steps = document.createElement("div");
+    steps.className = "toast-steps";
+    for (const label of ["Packed", "On the road", "Awaiting"]) {
+      const step = document.createElement("span");
+      step.textContent = label;
+      steps.appendChild(step);
+    }
+    const thanks = document.createElement("em");
+    thanks.className = "toast-thanks";
+    thanks.textContent = "Thanks for keeping us informed.";
+    const illustration = document.createElement("small");
+    illustration.className = "toast-illustration";
+    illustration.textContent = "Illustrative delivery · detected trackers";
+    toast.append(toastHead, toastBody, progress, steps, thanks, illustration);
+    shadow.append(style, panel, toast);
     (document.documentElement || document.body).appendChild(root);
     this.root = root;
     this.panel = panel;
+    this.toast = toast;
   }
 }
 
@@ -359,13 +496,17 @@ function textOf(nodes: Node[]): string {
 /** "Google", "Google & Meta", "Google, Meta & 4 more". */
 function whoPhrase(watchers: string[], total: number): string {
   const [a, b] = watchers;
-  if (!a) return `${total} trackers`;
+  if (!a) return `${total} ${total === 1 ? "tracker" : "trackers"}`;
   if (total <= 1 || !b) return total <= 1 ? a : `${a} & ${total - 1} more`;
   if (total === 2) return `${a} & ${b}`;
   return `${a}, ${b} & ${total - 2} more`;
 }
 
-function headline(intent: Intent, text: string, watchers: string[], total: number, kinds: DisclosureKind[]): string {
+function awaitingPhrase(watchers: string[], total: number): string {
+  return `${whoPhrase(watchers, total)} ${total === 1 ? "is" : "are"} awaiting your data`;
+}
+
+function headline(intent: Intent, text: string, watchers: string[], total: number): string {
   const who = whoPhrase(watchers, total);
   const watch = total === 1 ? "watches" : "watch";
   switch (intent) {
@@ -382,9 +523,7 @@ function headline(intent: Intent, text: string, watchers: string[], total: numbe
     case "cart":
       return `Show ${who} what you want to buy`;
     case "submit":
-      return kinds.length > 0
-        ? `Send your ${list(kinds.map((k) => KIND_WORD[k]))} while ${who} ${watch}`
-        : `${text} while ${who} ${watch}`;
+      return `${text} — ${awaitingPhrase(watchers, total)}`;
   }
 }
 
