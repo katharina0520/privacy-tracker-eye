@@ -16,7 +16,7 @@ export const STAMP: Record<Intent, string> = {
   connect: "Accounts merged",
   subscribe: "Inbox claimed",
   cart: "Wants detected",
-  submit: "Handle with greed",
+  submit: "Handle with curiosity",
 };
 
 /** What is in the parcel when the form gives us nothing to list. */
